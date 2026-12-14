@@ -72,7 +72,12 @@ Group Tabs only changes the order of the tabs. It doesn't touch your model, and 
 
 <!-- Adapted from gantt-it README.md, "Install" (gantt-it commit aa83f35). -->
 
-1. Download `SplashIt-<version>.msi` from the [latest release](https://github.com/jedbjorn/splash-it/releases/latest).
+One setup works across supported Revit updates. Revit 2025.5 and 2026.5 and later updates use .NET 10.
+Earlier updates of the same years use .NET 8. The add-in chooses the matching build each time Revit starts.
+Revit 2027 uses .NET 10. For unattended installs, run `SplashIt-<version>.exe /quiet` as the user.
+The MSI remains available for managed deployments.
+
+1. Download `SplashIt-<version>.exe` from the [latest release](https://github.com/jedbjorn/splash-it/releases/latest).
 2. Close Revit, then run the file.
 3. Releases after v1.1.1 are digitally signed by **AnJ Arch-Tech LLC**, the company behind Designs/OS. To check, right-click the file, choose **Properties › Digital Signatures**: the signer is AnJ Arch-Tech LLC, with a timestamp. If Windows says "Windows protected your PC", choose **More info**: the publisher must read AnJ Arch-Tech LLC (v1.1.1 and older: unknown, they are unsigned), then choose **Run anyway**.
 4. Accept the licence and click **Install**. The installer adds Splash-It to each Revit 2025, 2026 and 2027 it finds on your computer. It installs for you only and needs no administrator rights. If it finds none of them, it stops and says so.
