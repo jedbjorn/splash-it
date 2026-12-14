@@ -1,29 +1,6 @@
 #!/usr/bin/env bash
-# Stage a built add-in for the MSI (and the manual-install zips).
-# Adapted from gantt-it installer/stage.sh (gantt-it commit aa83f35).
-#
-#   installer/stage.sh <year> [configuration]     e.g. installer/stage.sh 2026
-#
-# Copies the SplashIt.Revit build output of "Release R25" / "Release R26" /
-# "Release R27" (or the configuration given) into installer/stage/<year>/,
-# laid out exactly like
-# %AppData%\Autodesk\Revit\Addins\<year>\ — the same layout as build.yml's
-# "Stage add-in" step for the Debug artifacts, minus the XML doc files:
-#
-#   installer/stage/<year>/SplashIt.addin
-#   installer/stage/<year>/SplashIt/SplashIt.Revit.dll, SplashIt.UI.dll,
-#                                   SplashIt.Core.dll, *.pdb,
-#                                   SplashIt.Revit.deps.json
-#
-# English only (decision #8): no satellite language folders are expected, and
-# inspect-msi.ps1 -Stage fails if one appears.
-#
-# Product.wxs packs installer/stage/2025/, 2026/ and 2027/, naming each file
-# explicitly (inspect-msi.ps1 -Stage checks the staged set against that list).
-# Run `dotnet build src/SplashIt.Revit/SplashIt.Revit.csproj -c "Release R26"`
-# (and R25, R27) first. Works in Git Bash on Windows and on Linux. Re-running
-# replaces the year's stage folder.
-
+# Stage a complete per-year installation for both WiX and manual installs.
+# R27 is native .NET 10. Earlier years use the CLR selected by Revit at startup.
 set -euo pipefail
 
 year="${1:?usage: installer/stage.sh <2025|2026|2027> [configuration]}"
@@ -45,15 +22,32 @@ if [[ ! -f "$out/SplashIt.Revit.dll" || ! -f "$out/SplashIt.addin" ]]; then
 fi
 
 rm -rf "$dest"
-mkdir -p "$dest/SplashIt"
-cp "$out/SplashIt.addin" "$dest/"
-cp -r "$out/." "$dest/SplashIt/"
-rm "$dest/SplashIt/SplashIt.addin"
-# Ship the PDBs, not the XML doc files (SplashIt.Core.xml): an <name>.xml next
-# to a <name>.dll is IntelliSense documentation, of no use to Revit.
-for dll in "$dest"/SplashIt/*.dll; do
-  rm -f "${dll%.dll}.xml"
-done
+app="$dest/SplashIt"
+mkdir -p "$app"
+copy_build() {
+  local source="$1" target="$2"
+  mkdir -p "$target"
+  cp -r "$source/." "$target/"
+  rm "$target/SplashIt.addin"
+  for dll in "$target"/*.dll; do rm -f "${dll%.dll}.xml"; done
+}
+
+if [[ "$year" == 2027 ]]; then
+  cp "$out/SplashIt.addin" "$dest/"
+  copy_build "$out" "$app"
+else
+  # The API package version stays tied to the Revit year on both builds.
+  flags=(-c "$config" --nologo "-p:SplashItVersion=${SPLASHIT_VERSION:-}")
+  dotnet build "$root/installer/smart/Loader.csproj" "${flags[@]}"
+  dotnet build "$root/src/SplashIt.Revit/SplashIt.Revit.csproj" "${flags[@]}" -p:RevitTargetFramework=net10.0-windows
+  cp "$root/installer/smart/bin/$config/net8.0-windows/SplashIt.Loader.dll" "$app/"
+  copy_build "$out" "$app/net8"
+  copy_build "$root/src/SplashIt.Revit/bin/$config/net10.0-windows" "$app/net10"
+  sed -e 's/SplashIt\.Revit\.dll/SplashIt.Loader.dll/g' \
+      -e 's/SplashIt\.Revit\.App/DesignsOS.Revit.RuntimeLoader/g' "$out/SplashIt.addin" > "$dest/SplashIt.addin"
+  grep -Fq 'SplashIt.Loader.dll</Assembly>' "$dest/SplashIt.addin"
+  grep -Fq 'DesignsOS.Revit.RuntimeLoader</FullClassName>' "$dest/SplashIt.addin"
+fi
 
 echo "staged $config -> installer/stage/$year"
 (cd "$dest" && find . -type f | sort)
